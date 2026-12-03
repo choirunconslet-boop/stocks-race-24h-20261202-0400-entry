@@ -151,13 +151,19 @@ class Bot:
                 if held_worst is not None and held_worst.qty > 0:
                     worst_value = state.value(worst, held_worst.qty)
                     if worst_value > SLICE + MIN_NOTIONAL:
-                        sell_qty = self._qty_for_value(state, worst, SLICE)
-                        if 0 < sell_qty < held_worst.qty:
-                            orders.append({"side": "sell", "symbol": worst,
-                                           "qty": sell_qty,
-                                           "max_slippage_bps": MAX_SLIPPAGE_BPS})
-                            buy_size = min(SLICE, cash_left(), state.weight_room(best))
-                            if buy_size >= MIN_NOTIONAL:
+                        # The tilt is atomic: only sell the slice when the
+                        # offsetting buy can be placed too (cash and the
+                        # 50% weight cap both allow it). Otherwise a lone
+                        # sell would strand cash and shrink exposure for
+                        # no reason — e.g. when the best symbol is already
+                        # at its weight cap.
+                        buy_size = min(SLICE, cash_left(), state.weight_room(best))
+                        if buy_size >= MIN_NOTIONAL:
+                            sell_qty = self._qty_for_value(state, worst, SLICE)
+                            if 0 < sell_qty < held_worst.qty:
+                                orders.append({"side": "sell", "symbol": worst,
+                                               "qty": sell_qty,
+                                               "max_slippage_bps": MAX_SLIPPAGE_BPS})
                                 orders.append({"side": "buy", "symbol": best,
                                                "notional_quote_units": buy_size,
                                                "max_slippage_bps": MAX_SLIPPAGE_BPS})
